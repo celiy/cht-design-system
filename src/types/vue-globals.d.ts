@@ -21,12 +21,22 @@ type RouterComponents = {
     RouterView: typeof import("vue-router").RouterView;
 };
 
-type TooltipBinding = string | {
-    content: string;
-    placement?: TooltipPlacement;
-    html?: boolean;
-    offset?: number;
-    maxWidth?: string;
+type TooltipBinding =
+    | string
+    | {
+          content: string;
+          placement?: TooltipPlacement;
+          html?: boolean;
+          offset?: number;
+          maxWidth?: string;
+      };
+
+type MovableAttributes = {
+    movable?: boolean | string | number;
+    "movable-id"?: string | number;
+    movableId?: string | number;
+    "movable-start-at"?: string;
+    movableStartAt?: string;
 };
 
 declare module "vue" {
@@ -66,22 +76,22 @@ declare module "@vue/runtime-core" {
 }
 
 /**
- * `data-*` attributes are valid HTML and are used as styling/behavior hooks by
- * the design system (e.g. `data-cht-toast`, `data-cht-floating-panel`).
+ * `data-*` and `movable*` attributes are valid HTML and are used as styling/behavior hooks by
+ * the design system (e.g. `data-cht-toast`, `movable`, `movable-id`, `movable-start-at`).
  */
 declare module "@vue/runtime-dom" {
-    interface HTMLAttributes {
+    interface HTMLAttributes extends MovableAttributes {
         [key: `data-${string}`]: unknown;
     }
 }
 
 /**
- * `aria-*` attributes are valid on every element and component, but Vue only
+ * `aria-*` and `movable*` attributes are valid on every element and component, but Vue only
  * type-checks components against their declared props. Vue does not normalize
  * `aria-*` names either, so they must be allowed here instead of as props.
  */
 declare module "@vue/runtime-core" {
-    interface ComponentCustomProps extends AriaAttributes {}
+    interface ComponentCustomProps extends AriaAttributes, MovableAttributes {}
 }
 
 export {};

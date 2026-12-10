@@ -24,7 +24,7 @@
         />
 
         <div
-            v-if="dragging"
+            v-if="showSizeOverlay && dragging"
 
             class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
             aria-hidden="true"
@@ -45,6 +45,61 @@ import { defineComponent, type PropType } from "vue";
 
 type ResizeMode = "all" | "horizontal" | "vertical" | "left" | "right" | "top" | "bottom";
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+type ResizeEdgeAlias =
+    | ResizeEdge
+    | "top"
+    | "bottom"
+    | "left"
+    | "right"
+    | "top-right"
+    | "top-left"
+    | "bottom-right"
+    | "bottom-left";
+
+const EDGE_ALIAS_MAP: Record<ResizeEdgeAlias, ResizeEdge> = {
+    n: "n",
+    top: "n",
+    s: "s",
+    bottom: "s",
+    e: "e",
+    right: "e",
+    w: "w",
+    left: "w",
+    ne: "ne",
+    "top-right": "ne",
+    nw: "nw",
+    "top-left": "nw",
+    se: "se",
+    "bottom-right": "se",
+    sw: "sw",
+    "bottom-left": "sw"
+};
+
+function parseDisabledEdges(input: ResizeEdgeAlias[] | string | undefined): Set<ResizeEdge> {
+    const out = new Set<ResizeEdge>();
+
+    if (!input) {
+        return out;
+    }
+
+    const tokens = Array.isArray(input)
+        ? input
+        : input
+              .trim()
+              .split(/[\s,]+/)
+              .filter(Boolean);
+
+    for (const raw of tokens) {
+        const key = String(raw).trim().toLowerCase() as ResizeEdgeAlias;
+        const mapped = EDGE_ALIAS_MAP[key];
+
+        if (mapped) {
+            out.add(mapped);
+        }
+    }
+
+    return out;
+}
 
 type HandleDef = {
     edge: ResizeEdge;
@@ -167,11 +222,27 @@ export default defineComponent({
         },
 
         /**
+         * Specific sides or corners to disable (e.g. `['top-right']`, `'top-right'`, `['ne', 'nw']`).
+         */
+        disabledEdges: {
+            type: [Array, String] as PropType<ResizeEdgeAlias[] | ResizeEdgeAlias | string>,
+            required: false
+        },
+
+        /**
          * Draw `border-ring` on hover (and while dragging).
          */
         hoverBorder: {
             type: Boolean,
-            default: false
+            default: true
+        },
+
+        /**
+         * Show a centered size overlay (`width x height`) while dragging.
+         */
+        showSizeOverlay: {
+            type: Boolean,
+            default: true
         },
 
         /**
@@ -209,22 +280,37 @@ export default defineComponent({
                 return new Set();
             }
 
+            let edges: Set<ResizeEdge>;
+
             switch (this.resize) {
                 case "horizontal":
-                    return new Set(["e", "w"]);
+                    edges = new Set(["e", "w"]);
+                    break;
                 case "vertical":
-                    return new Set(["n", "s"]);
+                    edges = new Set(["n", "s"]);
+                    break;
                 case "left":
-                    return new Set(["w"]);
+                    edges = new Set(["w"]);
+                    break;
                 case "right":
-                    return new Set(["e"]);
+                    edges = new Set(["e"]);
+                    break;
                 case "top":
-                    return new Set(["n"]);
+                    edges = new Set(["n"]);
+                    break;
                 case "bottom":
-                    return new Set(["s"]);
+                    edges = new Set(["s"]);
+                    break;
                 default:
-                    return new Set(["n", "s", "e", "w", "ne", "nw", "se", "sw"]);
+                    edges = new Set(["n", "s", "e", "w", "ne", "nw", "se", "sw"]);
+                    break;
             }
+
+            for (const blocked of parseDisabledEdges(this.disabledEdges)) {
+                edges.delete(blocked);
+            }
+
+            return edges;
         },
 
         /**
@@ -239,7 +325,7 @@ export default defineComponent({
          * Hover/drag ring only on the edges that can be resized.
          */
         hoverBorderClass(): string[] {
-            if (!this.hoverBorder) {
+            if (!this.hoverBorder || this.allowedEdges.size === 0) {
                 return [];
             }
 
@@ -411,10 +497,19 @@ export default defineComponent({
 
             const parentRect = parent.getBoundingClientRect();
             const elRect = el.getBoundingClientRect();
+            const isBody = parent === document.body;
+            const parentRight =
+                isBody && typeof window !== "undefined"
+                    ? Math.max(parentRect.right, window.innerWidth)
+                    : parentRect.right;
+            const parentBottom =
+                isBody && typeof window !== "undefined"
+                    ? Math.max(parentRect.bottom, window.innerHeight)
+                    : parentRect.bottom;
 
             return {
-                maxW: Math.max(this.minWidth, parentRect.right - elRect.left),
-                maxH: Math.max(this.minHeight, parentRect.bottom - elRect.top)
+                maxW: Math.max(this.minWidth, parentRight - elRect.left),
+                maxH: Math.max(this.minHeight, parentBottom - elRect.top)
             };
         },
 
@@ -511,12 +606,7 @@ export default defineComponent({
          * @returns {boolean} True if the resize is horizontal
          */
         allowsHorizontal(): boolean {
-            return (
-                this.resize === "all" ||
-                this.resize === "horizontal" ||
-                this.resize === "left" ||
-                this.resize === "right"
-            );
+            return [...this.allowedEdges].some((edge) => edge.includes("e") || edge.includes("w"));
         },
 
         /**
@@ -524,12 +614,7 @@ export default defineComponent({
          * @returns {boolean} True if the resize is vertical
          */
         allowsVertical(): boolean {
-            return (
-                this.resize === "all" ||
-                this.resize === "vertical" ||
-                this.resize === "top" ||
-                this.resize === "bottom"
-            );
+            return [...this.allowedEdges].some((edge) => edge.includes("n") || edge.includes("s"));
         },
 
         /**

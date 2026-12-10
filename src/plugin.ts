@@ -4,6 +4,7 @@
  */
 
 import type { Component } from "vue";
+import { startMovableObserver } from "./movable";
 import { startTextContrastObserver } from "./textContrast";
 
 type DesignSystemApp = {
@@ -55,4 +56,5 @@ export function designSystemPlugin(app: DesignSystemApp) {
     }
 
     startTextContrastObserver();
+    startMovableObserver();
 }
